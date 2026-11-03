@@ -2,9 +2,9 @@
 
 ***Solflare-recover*** is a high-performance password recovery tool for legacy Solflare Solana keystore files. Built in Rust with multi-threading for optimal cracking speed (~2,500 passwords per second on 8 threads).
 
-The tool **a)** reads candidate passwords from a file or STDIN, **b)** derives the key, **c)** decrypts the keystore, and **d)** verifies the resulting address against the one recorded in the file. When found, the password is printed to the console and both password and private key are written to `pot.txt` for import into other Solana wallets.
+The tool **a)** reads candidate passwords from a file or STDIN, **b)** derives the key, **c)** decrypts the keystore, and **d)** verifies the resulting address against the one recorded in the file. When found, the password is printed to the console and both password and private key are written to `pot.txt` for import into another wallet software for Solana.
 
-This tool is offered free of charge by Niels from [Wallet Recovery NL](https://walletrecovery.nl/). For professional assistance you can contact me.
+This tool is offered free of charge by Niels from [Wallet Recovery NL](https://walletrecovery.nl/). If you need professional assistance in recovering your wallet, you can contact me.
 
 <img width="1905" height="394" alt="solflare-recover-solana" src="https://github.com/user-attachments/assets/44d48410-5318-4b9a-b745-6f3804f3e508" />
 
