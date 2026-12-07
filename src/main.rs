@@ -474,6 +474,9 @@ fn parse_keystore(cfg: &Config) -> Result<Keystore, String> {
         process::exit(0);
     }
 
+    let cfg = Arc::new(parse_args());
+    spawn_pause_listener();   // <-- add this line
+
     let (target, target_path) = match found.first() {
         Some((_, path, val)) => (Some(val.clone()), Some(path.clone())),
         None => (None, None),
@@ -634,6 +637,70 @@ fn try_password(
 }
 
 // ============================================================================
+//  Pause support (press 'p' to toggle)
+// ============================================================================
+
+/// Global pause flag, toggled by the keyboard listener thread.
+/// Workers spin-idle here while it is set, so no other signature changes
+/// are needed anywhere in the code.
+static PAUSED: AtomicBool = AtomicBool::new(false);
+
+/// Saved terminal settings, restored automatically on process exit.
+static SAVED_TERM: std::sync::Mutex<Option<(i32, libc::termios)>> =
+    std::sync::Mutex::new(None);
+
+extern "C" fn restore_term() {
+    if let Ok(saved) = SAVED_TERM.lock() {
+        if let Some((fd, term)) = *saved {
+            unsafe { libc::tcsetattr(fd, libc::TCSANOW, &term) };
+        }
+    }
+}
+
+/// Watch the controlling terminal for 'p'/'P' keypresses and toggle PAUSED.
+/// Uses /dev/tty (not stdin) so piped wordlist input is not disturbed.
+/// Silently disabled if there is no terminal (e.g. fully piped/headless run).
+fn spawn_pause_listener() {
+    thread::spawn(move || {
+        use std::io::Read;
+        use std::os::unix::io::AsRawFd;
+
+        let mut tty = match File::open("/dev/tty") {
+            Ok(f) => f,
+            Err(_) => return, // no terminal attached; pause feature disabled
+        };
+        let fd = tty.as_raw_fd();
+
+        unsafe {
+            let mut term: libc::termios = std::mem::zeroed();
+            if libc::tcgetattr(fd, &mut term) == 0 {
+                if let Ok(mut slot) = SAVED_TERM.lock() {
+                    *slot = Some((fd, term)); // term is Copy
+                }
+                libc::atexit(restore_term);
+                term.c_lflag &= !(libc::ICANON | libc::ECHO); // raw, no echo
+                term.c_cc[libc::VMIN as usize] = 1;
+                term.c_cc[libc::VTIME as usize] = 0;
+                libc::tcsetattr(fd, libc::TCSANOW, &term);
+            }
+        }
+
+        let mut buf = [0u8; 1];
+        while tty.read_exact(&mut buf).is_ok() {
+            if buf[0] == b'p' || buf[0] == b'P' {
+                let now = !PAUSED.load(Ordering::Relaxed);
+                PAUSED.store(now, Ordering::Relaxed);
+                if now {
+                    eprintln!("\n[pause] status: PAUSED - press 'p' again to resume");
+                } else {
+                    eprintln!("[pause] status: RESUMED");
+                }
+            }
+        }
+    });
+}
+
+// ============================================================================
 //  Worker Threads
 // ============================================================================
 
@@ -652,6 +719,11 @@ fn worker(
             break;
         }
         for pw in batch {
+            // Listen if user pressed 'p' for pause            
+            while PAUSED.load(Ordering::Relaxed) {   
+                thread::sleep(Duration::from_millis(50)); 
+            }                                        
+
             processed.fetch_add(1, Ordering::Relaxed);
 
             if let Some((label, priv_key)) = try_password(&pw, &ks, &cfg, &target) {
