@@ -132,6 +132,7 @@ solflare-recover.exe -f keystore.json -p passwords.txt -w 8 -e false
 | `-h, --help` | Show help | — |
 
 `--dump` and `--debug` force `-w 1` for readable output.
+Press 'p' while running the `solflare-recover` to pause and attack. Pres 'p' again to resume the attack.
 
 ## Why This Tool Exists
 
